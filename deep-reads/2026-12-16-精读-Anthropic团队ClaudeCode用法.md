@@ -144,7 +144,7 @@ verification: "一手：claude.com 原文页直接抓取（HTTP 200）；2026-12
 
 ## 落地记录（本次实际改动，2026-12-16）
 
-工作区 `F:\deepseek`：
+工作区 `<工作区>`：
 
 1. `AGENTS.md` 新增 §40（7 行）：三条判断规则 + 判据 + 指针；已走 shared_file_guard claim/verify/release；`git diff` 只增 7 行。
 2. 新 skill `~/.dsh/skills/anthropic-team-patterns/SKILL.md`：三条的触发条件、反例、模板；本会话已出现在技能目录。
