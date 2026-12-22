@@ -50,6 +50,25 @@ REASON_KW = [
 ]
 
 
+SEC_HEAD_RE = re.compile(r"^#{1,4}\s*.*未验证清单", re.M)
+
+
+def section_ok(text: str) -> bool:
+    """「未验证清单」小节：要么写「无」，要么是一张至少三列的表（未验证项 | 原因类别 | 说明）。"""
+    m = SEC_HEAD_RE.search(text)
+    if not m:
+        return False
+    body = text[m.end():]
+    nxt = re.search(r"^#{1,4}\s", body, re.M)
+    body = body[:nxt.start()] if nxt else body
+    if re.search(r"^\s*无[。.]?\s*$", body, re.M):
+        return True
+    for line in body.splitlines():
+        if line.count("|") >= 3 and ("原因" in line or "类别" in line):
+            return True
+    return False
+
+
 def _date_of(name: str) -> str | None:
     m = re.match(r"(\d{4}-\d{2}-\d{2})", name)
     return m.group(1) if m else None
@@ -81,6 +100,8 @@ def check_file(p: pathlib.Path) -> list[str]:
         bad = reason_violations(t)
         if bad:
             miss.append(f"reason(披露须写原因，第 {','.join(map(str, bad[:3]))} 行只写了「未验证」)")
+        if not section_ok(t):
+            miss.append("section(缺「未验证清单」小节：要么三列表，要么写「无」)")
     return miss
 
 
@@ -156,7 +177,7 @@ def selftest() -> int:
     bare = d / "2026-12-30-AI情报日报.md"
     bare.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
     ck("新期披露不写原因 → 判红", any("reason(" in m for m in check_file(bare)))
-    bare.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败（HTTP 000）\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
+    bare.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败（HTTP 000）\n- 来源 https://a.b\n- 分数 12.5%\n\n## 四、未验证清单\n\n无\n", encoding="utf-8")
     ck("新期披露写了原因 → 放行", check_file(bare) == [])
     old = d / "2026-01-05-AI情报日报.md"
     old.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
@@ -168,6 +189,17 @@ def selftest() -> int:
     # 恢复后必须真的重新拦：把原因删掉再验一次（不能只看「没报错」）
     bare.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
     ck("恢复 cutoff 后重新判红", any("reason(" in m for m in check_file(bare)))
+
+    # ── 未验证清单小节（2026-12-23）──
+    no_sec = d / "2026-12-31-AI情报日报.md"
+    no_sec.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败（HTTP 000）\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
+    ck("新期缺「未验证清单」小节 → 判红", any("section(" in m for m in check_file(no_sec)))
+    no_sec.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败（HTTP 000）\n- 来源 https://a.b\n- 分数 12.5%\n\n## 四、未验证清单\n\n无\n", encoding="utf-8")
+    ck("小节写「无」→ 放行", check_file(no_sec) == [])
+    no_sec.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败（HTTP 000）\n- 来源 https://a.b\n- 分数 12.5%\n\n## 四、未验证清单\n\n| 未验证项 | 原因类别 | 说明 |\n|---|---|---|\n| Meta | 抓取失败(HTTP 000) | 缺证 |\n", encoding="utf-8")
+    ck("三列表 → 放行", check_file(no_sec) == [])
+    no_sec.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败（HTTP 000）\n- 来源 https://a.b\n- 分数 12.5%\n\n## 四、未验证清单\n\n| Meta | 只有两列 |\n|---|---|\n", encoding="utf-8")
+    ck("反例：小节存在但表不足三列 → 判红", any("section(" in m for m in check_file(no_sec)))
 
     print(f"自报：PASS {n - len(fails)}/{n} ({n} checks)")
     return 0 if not fails else 1

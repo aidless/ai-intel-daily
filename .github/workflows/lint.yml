@@ -26,3 +26,7 @@ jobs:
       # 再验货：每期日报必须能回答 窗口 / 披露 / 来源 / 数字
       - name: 检查全部日报
         run: python3 tools/lint_daily.py daily
+
+      # 棘轮：未验证项里「只写未验证、不写原因」的占比不得恶化（当前 36.5%，上限 45%）
+      - name: 未验证项普查（棘轮）
+        run: python3 tools/unverified_census.py --dir daily --max-bare 0.45
