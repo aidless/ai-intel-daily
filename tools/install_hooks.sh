@@ -33,12 +33,13 @@ if [ "${1:-}" = "--selftest" ]; then
 fi
 
 mkdir -p "$ROOT/.git/hooks"
-cat > "$HOOK" <<'EOS'
+cat > "$HOOK" <<EOS
 #!/usr/bin/env bash
-# 由 tools/install_hooks.sh 生成：提交前跑日报格式闸
+# 由 tools/install_hooks.sh 生成：提交前跑日报格式闸（仓库绝对路径在安装时烤进来，
+# 因为本仓库可能嵌套在别的仓库里，git rev-parse --show-toplevel 会解析到外层）
 set -uo pipefail
-ROOT="$(git rev-parse --show-toplevel)"
-python3 "$ROOT/tools/lint_daily.py" "$ROOT/daily" || {
+ROOT="$ROOT"
+python3 "\$ROOT/tools/lint_daily.py" "\$ROOT/daily" || {
   echo "" >&2
   echo "提交被拦：日报格式闸未通过（缺 窗口/披露/来源/数字 之一）。" >&2
   echo "修完再提交；确需绕过用 git commit --no-verify（请在提交信息里写原因）。" >&2
