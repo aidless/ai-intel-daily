@@ -38,6 +38,34 @@ RULES_RETRO = {
 }
 NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-")
 
+# ── 披露原因闸（2026-12-23 起对新期强制）───────────────────────────────
+# 依据：38 期普查显示 36.5% 的「未验证」标注没写失败原因，不可归因 = 无法决定修哪条通道。
+# 只对 CUTOFF 当天及以后的日报强制；旧期记 warn，不改变 exit code（历史不改写）。
+CUTOFF = "2026-12-24"
+DISCLOSE_RE = re.compile(r"(?:^|[\s\-*|])(?:未验证|缺证|抓取失败|未取到)[：:（(\s]")
+REASON_KW = [
+    r"HTTP\s*\d{3}", r"超时", r"timeout", r"JS", r"登录", r"付费", r"渲染",
+    r"二手", r"转述", r"转载", r"二级", r"自报", r"未复现", r"仅标题", r"未读",
+    r"摘要级", r"图像", r"图表", r"快照",
+]
+
+
+def _date_of(name: str) -> str | None:
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", name)
+    return m.group(1) if m else None
+
+
+def reason_violations(text: str) -> list[int]:
+    """返回「披露了但没写原因」的行号（1-based）。"""
+    bad = []
+    for i, line in enumerate(text.splitlines(), 1):
+        if not DISCLOSE_RE.search(line):
+            continue
+        if any(re.search(k, line) for k in REASON_KW):
+            continue
+        bad.append(i)
+    return bad
+
 
 def rules_for(name: str) -> dict:
     return RULES_RETRO if "深研" in name else RULES_DAILY
@@ -48,7 +76,20 @@ def check_file(p: pathlib.Path) -> list[str]:
     miss = [f"{k}({why})" for k, (why, fn) in rules_for(p.name).items() if not fn(t)]
     if not NAME_RE.match(p.name):
         miss.append("name(文件名须以 YYYY-MM-DD- 开头)")
+    d = _date_of(p.name)
+    if "深研" not in p.name and d and d >= CUTOFF:
+        bad = reason_violations(t)
+        if bad:
+            miss.append(f"reason(披露须写原因，第 {','.join(map(str, bad[:3]))} 行只写了「未验证」)")
     return miss
+
+
+def warn_only(p: pathlib.Path) -> list[int]:
+    """旧期的披露原因问题：只提醒，不判红（历史不改写）。"""
+    d = _date_of(p.name)
+    if "深研" in p.name or not d or d >= CUTOFF:
+        return []
+    return reason_violations(p.read_text(encoding="utf-8", errors="ignore"))
 
 
 def run(d: pathlib.Path) -> int:
@@ -63,7 +104,8 @@ def run(d: pathlib.Path) -> int:
             bad += 1
             print(f"FAIL {p.name}: 缺 {'、'.join(miss)}")
         else:
-            print(f"ok   {p.name}")
+            w = warn_only(p)
+            print(f"ok   {p.name}" + (f"  ⚠ {len(w)} 处披露未写原因（旧期，仅提醒）" if w else ""))
     print(f"\n{len(files) - bad}/{len(files)} 期合规，{bad} 期不合规")
     return 0 if bad == 0 else 1
 
@@ -109,6 +151,23 @@ def selftest() -> int:
     RULES_DAILY.update(saved[0])
     RULES_RETRO.update(saved[1])
     ck("恢复规则后重新拦", check_file(nosrc) == ["source(至少一条来源链接)"])
+
+    # ── 披露原因闸（2026-12-23）──
+    bare = d / "2026-12-30-AI情报日报.md"
+    bare.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
+    ck("新期披露不写原因 → 判红", any("reason(" in m for m in check_file(bare)))
+    bare.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败（HTTP 000）\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
+    ck("新期披露写了原因 → 放行", check_file(bare) == [])
+    old = d / "2026-01-05-AI情报日报.md"
+    old.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
+    ck("旧期同样问题只记 warn 不判红", check_file(old) == [] and len(warn_only(old)) == 1)
+    saved_cut = globals()["CUTOFF"]
+    globals()["CUTOFF"] = "2099-01-01"
+    ck("反证：cutoff 推到未来后新期样本不再判红", not any("reason(" in m for m in check_file(bare)))
+    globals()["CUTOFF"] = saved_cut
+    # 恢复后必须真的重新拦：把原因删掉再验一次（不能只看「没报错」）
+    bare.write_text("# t\n\n> 窗口：24h\n\n- 未验证：Meta 直连失败\n- 来源 https://a.b\n- 分数 12.5%\n", encoding="utf-8")
+    ck("恢复 cutoff 后重新判红", any("reason(" in m for m in check_file(bare)))
 
     print(f"自报：PASS {n - len(fails)}/{n} ({n} checks)")
     return 0 if not fails else 1
