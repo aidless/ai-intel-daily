@@ -36,9 +36,27 @@
 ```
 daily/         38 期日报（文件名 = 日期）
 deep-reads/    107 篇精读笔记
+tools/         格式闸 lint_daily.py（带 --selftest）
+.github/       CI：每次改动都跑自测 + 全量检查
 INDEX.md       日报索引
 DEEP-READS.md  精读索引
 ```
+
+## 自动校验（CI）
+
+每次 push/PR 都会跑 `python3 tools/lint_daily.py daily`，每期日报必须同时满足：
+
+| 判据 | 说明 |
+|---|---|
+| `h1` | 有一级标题 |
+| `window` | 写明时间窗口 |
+| `disclose` | 披露未验证项 / 缺证 / 边界（抓不到就说抓不到） |
+| `source` | 至少一条来源链接 |
+| `number` | 至少一个可复算数字 |
+
+`深研` 类复盘稿走另一套（`h1` / `conclusion` / `number`）——复盘本来就没有一手来源链接。
+
+闸本身带 `--selftest` 与反证（把规则表清空后同一份坏样本会漏放），所以「CI 绿」不等于「闸有效」，两者要分别看。
 
 ## 说明
 

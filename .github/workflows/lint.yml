@@ -1,0 +1,28 @@
+name: lint-daily
+
+on:
+  push:
+    paths:
+      - "daily/**"
+      - "deep-reads/**"
+      - "tools/**"
+      - ".github/workflows/lint.yml"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 先验闸：自测必须过，否则说明这道闸本身坏了，不许用它判分
+      - name: 自测（门必须能红）
+        run: python3 tools/lint_daily.py --selftest
+
+      # 再验货：每期日报必须能回答 窗口 / 披露 / 来源 / 数字
+      - name: 检查全部日报
+        run: python3 tools/lint_daily.py daily
