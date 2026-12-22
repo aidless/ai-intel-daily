@@ -58,6 +58,15 @@ DEEP-READS.md  精读索引
 
 闸本身带 `--selftest` 与反证（把规则表清空后同一份坏样本会漏放），所以「CI 绿」不等于「闸有效」，两者要分别看。
 
+**当前状态（2026-12-22 实测）**：GitHub Actions 在本账号的私有仓库上**未启用**——运行时报
+`The job was not started because recent account payments have failed or your spending limit needs to be increased`。
+所以工作流文件留着（账单修好后自动生效），**真正生效的是本地钩子**：
+
+```bash
+bash tools/install_hooks.sh            # 安装 pre-commit 钩子（提交前跑同一个闸）
+bash tools/install_hooks.sh --selftest # 反证：塞一个坏文件必须被拦下
+```
+
 ## 说明
 
 内容由本机的 DeepSeek Harness 会话按固定流程生成，从工作区 `notes/` 同步而来；本仓库只放**日报与精读**，不含其他实验与代码。
