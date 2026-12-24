@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 随仓库分发：提交前跑日报格式闸。
+# 根目录由钩子自身位置推出（.githooks/ 的父目录），**不写死绝对路径**——
+# 否则换台机器 clone 下来就失效，而且会把本机路径带进版本库。
+set -uo pipefail
+HOOKDIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(dirname -- "$HOOKDIR")"
+python3 "$ROOT/tools/lint_daily.py" "$ROOT/daily" || {
+  echo "" >&2
+  echo "提交被拦：日报格式闸未通过（缺 窗口/披露/来源/数字/未验证清单 之一）。" >&2
+  echo "修完再提交；确需绕过用 git commit --no-verify（请在提交信息里写原因）。" >&2
+  exit 1
+}
